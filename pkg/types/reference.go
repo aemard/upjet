@@ -13,6 +13,7 @@ import (
 
 	"k8s.io/utils/ptr"
 
+	"github.com/crossplane/upjet/v2/pkg/config"
 	"github.com/crossplane/upjet/v2/pkg/types/comments"
 	"github.com/crossplane/upjet/v2/pkg/types/markers"
 	"github.com/crossplane/upjet/v2/pkg/types/markers/kubebuilder"
@@ -78,6 +79,25 @@ var (
 			},
 		},
 	}
+	// commentOptionalRefList is used for the generated `*Refs` fields of
+	// list-typed references. Without an explicit list type these lists default
+	// to `atomic`, which cannot be co-owned under server-side apply: the
+	// reference resolver and whoever else declares the field (e.g. a Crossplane
+	// Composition) then take the whole list from each other on every reconcile,
+	// producing an endless write loop. `Reference.Name` and
+	// `NamespacedReference.Name` are both required, so `name` is a valid list
+	// map key and lets the list merge granularly instead.
+	commentOptionalRefList = &comments.Comment{
+		Options: markers.Options{
+			KubebuilderOptions: kubebuilder.Options{
+				Required: ptr.To(false),
+			},
+			ServerSideApplyOptions: markers.ServerSideApplyOptions{
+				ListType:   ptr.To(config.ListTypeMap),
+				ListMapKey: []string{"name"},
+			},
+		},
+	}
 )
 
 func (g *Builder) generateReferenceFields(t *types.TypeName, f *Field) (fields []*types.Var, tags []string) {
@@ -105,7 +125,7 @@ func (g *Builder) generateReferenceFields(t *types.TypeName, f *Field) (fields [
 			tr = types.NewSlice(typeReferenceField)
 		}
 		refComment = fmt.Sprintf("// References to %s to populate %s.\n%s",
-			friendlyTypeDescription(f.Reference.Type), f.Name.LowerCamelComputed, commentOptional.Build())
+			friendlyTypeDescription(f.Reference.Type), f.Name.LowerCamelComputed, commentOptionalRefList.Build())
 		selComment = fmt.Sprintf("// Selector for a list of %s to populate %s.\n%s",
 			friendlyTypeDescription(f.Reference.Type), f.Name.LowerCamelComputed, commentOptional.Build())
 	}
